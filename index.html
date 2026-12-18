@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WarungKu — answers as screens for small sellers</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:#0f0d0c;color:#f5efe8}
+header{padding:22px 28px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #2c2521}
+.logo{font-weight:900;font-size:26px}.logo span{color:#ff7a1a}.tag{color:#b8a99c;font-size:14px}
+main{display:grid;grid-template-columns:340px 1fr;min-height:calc(100vh - 81px)}
+aside{padding:24px;border-right:1px solid #2c2521;background:#161211}
+aside h2{font-size:15px;text-transform:uppercase;letter-spacing:.12em;color:#ffab6b}
+.prompt{width:100%;text-align:left;background:#221b17;color:#f5efe8;border:1px solid #3a2d25;border-radius:14px;padding:14px;margin:8px 0;cursor:pointer;font-size:15px}
+.prompt:hover{border-color:#ff7a1a}.prompt b{display:block;margin-bottom:4px}
+input{width:100%;padding:14px;border-radius:12px;border:1px solid #3a2d25;background:#0f0d0c;color:#fff;font-size:15px}
+button.go{width:100%;padding:14px;margin-top:10px;border:0;border-radius:12px;background:#ff7a1a;color:#1a0e04;font-weight:800;cursor:pointer}
+section{padding:28px;overflow:auto}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.card{background:#1c1613;border:1px solid #33281f;border-radius:18px;padding:18px}
+.kpi b{font-size:30px;display:block}.kpi small{color:#b8a99c}.up{color:#57d977}
+.grid{display:grid;grid-template-columns:1.4fr 1fr;gap:14px;margin-top:14px}
+table{width:100%;border-collapse:collapse}td,th{padding:10px 6px;border-bottom:1px solid #2c2521;text-align:left}
+.bar{height:10px;background:#33281f;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#ff7a1a,#ffc21a)}
+label{display:block;margin:14px 0 6px;color:#d8c9ba}input[type=range]{padding:0}
+.big{font-size:34px;font-weight:900;color:#ffc21a}
+.lang{background:#0a0908;border:1px solid #2c2521;border-radius:14px;padding:16px;font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap;color:#9fe8b1;margin-top:14px}
+.pill{display:inline-block;background:#3a2110;color:#ffab6b;padding:5px 10px;border-radius:99px;font-size:12px;font-weight:700}
+@media(max-width:900px){main{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}}
+</style></head><body>
+<header><div class="logo">Warung<span>Ku</span></div><div class="tag">Burn the chat. Keep the screen. · OpenUI Application track</div></header>
+<main>
+<aside>
+<h2>Ask like you talk</h2>
+<button class="prompt" onclick="show('today')"><b>“How did today go?”</b>Sales dashboard, not a paragraph</button>
+<button class="prompt" onclick="show('price')"><b>“Price my fried rice”</b>Margin calculator you can drag</button>
+<button class="prompt" onclick="show('stock')"><b>“What runs out first?”</b>Stock screen with reorder list</button>
+<button class="prompt" onclick="show('promo')"><b>“Make a promo for tonight”</b>Ready-to-post promo card</button>
+<h2 style="margin-top:26px">Or type your own</h2>
+<input id="q" placeholder="e.g. stock, price, sales, promo">
+<button class="go" onclick="route()">Generate screen →</button>
+<p class="tag">Demo mode renders the same component tree the model emits as OpenUI Lang (shown under each screen). With a free OpenUI key, the prompt goes to the model and the Lang streams into these components.</p>
+</aside>
+<section id="screen"></section>
+</main>
+<script>
+const rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
+const screens={
+today:{lang:`root = Stack([header, kpis, chart, topItems])
+header = Heading("Today at Warung Bu Sari")
+kpis = Row([Kpi("Revenue","Rp1.284.000","+18%"), Kpi("Orders","96"), Kpi("Avg basket","Rp13.375"), Kpi("Gross margin","41%")])
+chart = BarChart(hours=[8,14,22,31,18,26,34,21])
+topItems = Table([["Nasi goreng",34,"Rp510.000"],["Es teh",58,"Rp290.000"],["Mie ayam",21,"Rp315.000"]])`,
+html:`<span class="pill">GENERATED SCREEN · DASHBOARD</span><h1>Today at Warung Bu Sari</h1>
+<div class="kpis">
+<div class="card kpi"><small>Revenue</small><b>Rp1.284.000</b><span class="up">▲ 18% vs yesterday</span></div>
+<div class="card kpi"><small>Orders</small><b>96</b><span>peak 19:00</span></div>
+<div class="card kpi"><small>Avg basket</small><b>Rp13.375</b><span>es teh in 61%</span></div>
+<div class="card kpi"><small>Gross margin</small><b>41%</b><span class="up">▲ 3 pts</span></div></div>
+<div class="grid"><div class="card"><h3>Orders by hour</h3>${[8,14,22,31,18,26,34,21].map((v,i)=>`<div style="display:grid;grid-template-columns:44px 1fr 30px;gap:8px;align-items:center;margin:8px 0"><span>${11+i}:00</span><div class="bar"><i style="width:${v/34*100}%"></i></div><b>${v}</b></div>`).join('')}</div>
+<div class="card"><h3>Top items</h3><table><tr><th>Item</th><th>Sold</th><th>Revenue</th></tr>
+<tr><td>Nasi goreng</td><td>34</td><td>Rp510.000</td></tr><tr><td>Es teh</td><td>58</td><td>Rp290.000</td></tr><tr><td>Mie ayam</td><td>21</td><td>Rp315.000</td></tr></table>
+<p>💡 Dinner rush is 2.1× lunch. Prep rice before 18:30.</p></div></div>`},
+price:{lang:`root = Stack([heading, calculator, verdict])
+calculator = Form([Slider("Ingredient cost",6500), Slider("Packaging",1200), Slider("Target margin %",40), Slider("Portions/day",35)])
+verdict = Callout("Sell at Rp15.000 — margin holds even if egg prices rise 10%")`,
+html:`<span class="pill">GENERATED SCREEN · CALCULATOR</span><h1>Price my fried rice</h1>
+<div class="grid"><div class="card">
+<label>Ingredient cost / portion: <b id="ingV">Rp6.500</b></label><input type="range" id="ing" min="3000" max="12000" step="250" value="6500" oninput="calc()">
+<label>Packaging: <b id="packV">Rp1.200</b></label><input type="range" id="pack" min="0" max="4000" step="100" value="1200" oninput="calc()">
+<label>Target margin: <b id="marV">40%</b></label><input type="range" id="mar" min="10" max="70" value="40" oninput="calc()">
+<label>Portions / day: <b id="porV">35</b></label><input type="range" id="por" min="5" max="120" value="35" oninput="calc()">
+</div><div class="card"><small>Suggested price</small><div class="big" id="priceOut">Rp15.000</div>
+<p id="profitOut"></p><p>Rounded to a price customers actually carry in cash. Drag anything — the screen, not a chat bubble, does the math.</p></div></div>`},
+stock:{lang:`root = Stack([heading, stockTable, reorder])
+stockTable = Table(rows, status=[ok, low, critical])
+reorder = Checklist(["Eggs 5 kg","Rice 10 kg","Chili 2 kg"], total="Rp286.000")`,
+html:`<span class="pill">GENERATED SCREEN · STOCK</span><h1>What runs out first?</h1>
+<div class="card"><table><tr><th>Ingredient</th><th>Left</th><th>Days</th><th>Status</th></tr>
+<tr><td>Eggs</td><td>1.2 kg</td><td>0.8</td><td>🔴 order today</td></tr>
+<tr><td>Rice</td><td>6 kg</td><td>1.5</td><td>🟠 tomorrow</td></tr>
+<tr><td>Chili</td><td>0.9 kg</td><td>2.2</td><td>🟠 tomorrow</td></tr>
+<tr><td>Cooking oil</td><td>9 L</td><td>6</td><td>🟢 fine</td></tr>
+<tr><td>Tea</td><td>1.4 kg</td><td>9</td><td>🟢 fine</td></tr></table></div>
+<div class="grid"><div class="card"><h3>Reorder list (tap to check)</h3>
+${['Eggs 5 kg — Rp135.000','Rice 10 kg — Rp145.000','Chili 2 kg — Rp76.000'].map(x=>`<label><input type="checkbox" style="width:auto"> ${x}</label>`).join('')}
+<p><b>Total Rp356.000</b> · fits today's revenue 3.6× over</p></div>
+<div class="card"><h3>Why this order?</h3><p>Usage is learned from your last 14 days of sales, so “days left” moves with your real rush hours — not a generic low-stock guess.</p></div></div>`},
+promo:{lang:`root = PromoCard(headline="Tonight only", offer="Nasi goreng + es teh", price="Rp17.000", was="Rp20.000", cta="Order on WhatsApp")`,
+html:`<span class="pill">GENERATED SCREEN · PROMO CARD</span><h1>Make a promo for tonight</h1>
+<div class="card" style="max-width:520px;text-align:center;padding:36px;background:linear-gradient(145deg,#2a1503,#1c1613)">
+<div class="pill">TONIGHT ONLY · 18:00–21:00</div><h2 style="font-size:40px;margin:14px 0">Nasi Goreng<br>+ Es Teh</h2>
+<div class="big">Rp17.000</div><p><s>Rp20.000</s> · save Rp3.000</p>
+<button class="go" style="max-width:300px">Order on WhatsApp</button>
+<p class="tag">Bundle uses your two best sellers and clears eggs before they run low.</p></div>`}
+};
+function show(k){const s=screens[k];document.getElementById('screen').innerHTML=s.html+`<div class="lang">// OpenUI Lang the model emits for this screen\n${s.lang}</div>`;if(k==='price')calc()}
+function calc(){const g=id=>+document.getElementById(id).value;const ing=g('ing'),pack=g('pack'),mar=g('mar'),por=g('por');
+ingV.textContent=rp(ing);packV.textContent=rp(pack);marV.textContent=mar+'%';porV.textContent=por;
+const raw=(ing+pack)/(1-mar/100),price=Math.ceil(raw/500)*500;
+priceOut.textContent=rp(price);profitOut.textContent=`Profit ${rp(price-ing-pack)}/portion · ${rp((price-ing-pack)*por)}/day at ${por} portions.`}
+function route(){const q=document.getElementById('q').value.toLowerCase();
+show(q.includes('stock')||q.includes('stok')?'stock':q.includes('price')||q.includes('harga')?'price':q.includes('promo')?'promo':'today')}
+show('today');
+</script></body></html>
