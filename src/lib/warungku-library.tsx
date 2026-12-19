@@ -281,6 +281,10 @@ export function warungkuSystemPrompt(): string {
     additionalRules: [
       "Sales/performance question -> Screen with Heading, Row of 4 Kpi, BarChart, DataTable, Callout.",
       "Pricing question -> Screen with Heading, PriceCalculator, Callout. Use explicit user values instead of sample defaults. Never put a fixed suggested price, profit estimate or margin guarantee in the Callout — the calculator computes all changing values.",
+      "Pricing parameter priority: explicit values in the seller's current question override sample shop defaults and all examples. Preserve the shop's current values only for parameters the seller did not specify.",
+      "Before emitting PriceCalculator, resolve its arguments independently in this exact order: dish, ingredientCost, packaging, marginPct, portionsPerDay. Use integer Rupiah amounts and integer percentage points, not decimal fractions.",
+      "For nasi goreng, keeping current costs means ingredientCost 6500 and packaging 1200 unless the seller explicitly changes them. A requested daily portion count replaces the sample daily portion count. A requested target margin replaces the sample target margin.",
+      "Treat examples as demonstrations of OpenUI Lang syntax, not as answers to copy. Never substitute example numbers for values explicitly requested by the seller. Output the interactive calculator itself, not a static price summary.",
       "Do not invent sales history, specific stockout times, cost breakdowns, customer purchase ratios, or profitability guarantees not present in the supplied data.",
       "Stock question -> Screen with Heading, DataTable with status dots, Checklist reorder, Callout.",
       "Promo request -> Screen with Heading and PromoCard built from the two best sellers.",
