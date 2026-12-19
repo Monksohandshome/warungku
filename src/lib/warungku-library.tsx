@@ -1,9 +1,25 @@
 "use client";
 import { createLibrary, defineComponent } from "@openuidev/react-lang";
+import { useState } from "react";
 import { z } from "zod/v4";
 import { WARUNGKU_EXAMPLES } from "./warungku-data";
 
 const rp = (n: number) => "Rp" + Math.round(n).toLocaleString("id-ID");
+
+// Single pricing formula for initial render + slider updates. Integer-safe
+// rounding up to the nearest Rp500 cash price (avoids float ceil overshoot).
+export function calculatePrice(ing: number, pack: number, mar: number, por: number) {
+  const cost = ing + pack;
+  const price = Math.ceil((cost * 100) / ((100 - mar) * 500)) * 500;
+  const grossProfit = price - cost;
+  return {
+    cost,
+    price,
+    grossProfit,
+    dailyGrossProfit: grossProfit * por,
+    actualMargin: price > 0 ? (grossProfit / price) * 100 : 0,
+  };
+}
 
 export const Heading = defineComponent({
   name: "Heading",
@@ -99,10 +115,10 @@ export const PriceCalculator = defineComponent({
   description: "Interactive margin calculator with drag sliders; suggested price rounded up to nearest Rp500 cash price",
   props: z.object({
     dish: z.string().describe("Dish name, e.g. Nasi goreng"),
-    ingredientCost: z.number().describe("Ingredient cost per portion in Rupiah"),
-    packaging: z.number().describe("Packaging cost per portion in Rupiah"),
-    marginPct: z.number().describe("Target gross margin percent, 10-70"),
-    portionsPerDay: z.number(),
+    ingredientCost: z.number().int().min(3000).max(15000).describe("Ingredient cost per portion in Rupiah, 3000-15000; keep the user exact value"),
+    packaging: z.number().int().min(0).max(4000).describe("Packaging cost per portion in Rupiah, 0-4000; keep the user exact value"),
+    marginPct: z.number().int().min(10).max(70).describe("Target gross margin percent, 10-70"),
+    portionsPerDay: z.number().int().min(5).max(120).describe("Portions per day, 5-120"),
   }),
   // Uncontrolled sliders + DOM math: keeps this module importable from the
   // server route (library.prompt()) as well as the client Renderer.
@@ -111,17 +127,17 @@ export const PriceCalculator = defineComponent({
       const get = (name: string) =>
         Number((form.elements.namedItem(name) as HTMLInputElement).value);
       const ing = get("ing"), pack = get("pack"), mar = get("mar"), por = get("por");
-      const price = Math.ceil((ing + pack) / (1 - mar / 100) / 500) * 500;
+      const r = calculatePrice(ing, pack, mar, por);
       const set = (id: string, text: string) => {
         const el = form.querySelector(`[data-out="${id}"]`);
         if (el) el.textContent = text;
       };
       set("ingV", rp(ing)); set("packV", rp(pack));
       set("marV", `${mar}%`); set("porV", `${por}`);
-      set("price", rp(price));
-      set("profit", `Profit ${rp(price - ing - pack)}/portion · ${rp((price - ing - pack) * por)}/day at ${por} portions.`);
+      set("price", rp(r.price));
+      set("profit", `Gross profit ${rp(r.grossProfit)}/portion · ${rp(r.dailyGrossProfit)}/day at ${por} portions · actual margin ${r.actualMargin.toFixed(1)}%.`);
     };
-    const price0 = Math.ceil((props.ingredientCost + props.packaging) / (1 - props.marginPct / 100) / 500) * 500;
+    const r0 = calculatePrice(props.ingredientCost, props.packaging, props.marginPct, props.portionsPerDay);
     const slider = (label: string, name: string, out: string, shown: string,
       min: number, max: number, step: number, value: number) => (
       <label className="wk-slider">
@@ -140,12 +156,15 @@ export const PriceCalculator = defineComponent({
         </div>
         <div className="wk-card">
           <small>Suggested price</small>
-          <div className="wk-big" data-out="price">{rp(price0)}</div>
+          <div className="wk-big" data-out="price">{rp(r0.price)}</div>
           <p data-out="profit">
-            Profit {rp(price0 - props.ingredientCost - props.packaging)}/portion ·{" "}
-            {rp((price0 - props.ingredientCost - props.packaging) * props.portionsPerDay)}/day at {props.portionsPerDay} portions.
+            Gross profit {rp(r0.grossProfit)}/portion · {rp(r0.dailyGrossProfit)}/day at{" "}
+            {props.portionsPerDay} portions · actual margin {r0.actualMargin.toFixed(1)}%.
           </p>
-          <p className="wk-sub">Rounded to a price customers actually carry in cash.</p>
+          <p className="wk-sub">
+            Rounded up to a cash-friendly Rp500 price. Based on ingredients and
+            packaging only — excludes labor and overhead.
+          </p>
         </div>
       </form>
     );
@@ -182,25 +201,50 @@ export const Callout = defineComponent({
 
 export const PromoCard = defineComponent({
   name: "PromoCard",
-  description: "Ready-to-post promo card built from best sellers",
+  description: "Copyable promo card built from best sellers",
   props: z.object({
     badge: z.string().describe("e.g. TONIGHT ONLY · 18:00–21:00"),
     headline: z.string().describe("Bundle name, e.g. Nasi Goreng + Es Teh"),
     price: z.string(),
     wasPrice: z.string().optional(),
-    cta: z.string().describe("Call to action, e.g. Order on WhatsApp"),
+    cta: z.string().describe("Promo line included in the copied text, e.g. Message us to order!"),
     note: z.string().optional(),
   }),
-  component: ({ props }) => (
-    <div className="wk-card wk-promo">
-      <span className="wk-pill">{props.badge}</span>
-      <h2>{props.headline}</h2>
-      <div className="wk-big">{props.price}</div>
-      {props.wasPrice ? <p><s>{props.wasPrice}</s></p> : null}
-      <button className="wk-go" type="button">{props.cta}</button>
-      {props.note ? <p className="wk-sub">{props.note}</p> : null}
-    </div>
-  ),
+  component: ({ props }) => {
+    const [copied, setCopied] = useState(false);
+    const [fallback, setFallback] = useState("");
+    const text = [
+      props.badge,
+      props.headline,
+      props.wasPrice ? `${props.price} (regular ${props.wasPrice})` : props.price,
+      props.cta,
+    ].join("\n");
+    const copy = async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        setCopied(true);
+        setFallback("");
+      } catch {
+        setFallback(text);
+      }
+    };
+    return (
+      <div className="wk-card wk-promo">
+        <span className="wk-pill">{props.badge}</span>
+        <h2>{props.headline}</h2>
+        <div className="wk-big">{props.price}</div>
+        {props.wasPrice ? <p><s>{props.wasPrice}</s></p> : null}
+        <p>{props.cta}</p>
+        <button className="wk-go" type="button" onClick={() => void copy()}>
+          {copied ? "Copied!" : "Copy promo"}
+        </button>
+        {fallback ? (
+          <textarea className="wk-input" readOnly value={fallback} rows={4} onFocus={(e) => e.target.select()} />
+        ) : null}
+        {props.note ? <p className="wk-sub">{props.note}</p> : null}
+      </div>
+    );
+  },
 });
 
 const screenChild = z.union([
@@ -236,7 +280,8 @@ export function warungkuSystemPrompt(): string {
       "one actionable insight per screen in plain language a seller would use.",
     additionalRules: [
       "Sales/performance question -> Screen with Heading, Row of 4 Kpi, BarChart, DataTable, Callout.",
-      "Pricing question -> Screen with Heading, PriceCalculator, Callout; suggested price rounded up to nearest Rp500.",
+      "Pricing question -> Screen with Heading, PriceCalculator, Callout. Use explicit user values instead of sample defaults. Never put a fixed suggested price, profit estimate or margin guarantee in the Callout — the calculator computes all changing values.",
+      "Do not invent sales history, specific stockout times, cost breakdowns, customer purchase ratios, or profitability guarantees not present in the supplied data.",
       "Stock question -> Screen with Heading, DataTable with status dots, Checklist reorder, Callout.",
       "Promo request -> Screen with Heading and PromoCard built from the two best sellers.",
       "Never emit markdown fences or prose outside the OpenUI Lang program.",

@@ -17,9 +17,12 @@ function demoScreen(prompt: string): string {
 }
 
 export async function GET() {
+  const keyConfigured = Boolean(process.env.THESYS_API_KEY?.trim());
   return Response.json({
     app: "WarungKu",
-    mode: process.env.THESYS_API_KEY ? "live" : "demo",
+    mode: keyConfigured ? "live" : "demo",
+    keyConfigured,
+    connectivity: "unverified", // GET checks configuration only, not the Gateway
     model: MODEL,
     renderer: "@openuidev/react-lang",
     systemPrompt: "library.prompt()",
@@ -39,7 +42,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "prompt is required" }, { status: 400 });
   }
 
-  const apiKey = process.env.THESYS_API_KEY;
+  const apiKey = process.env.THESYS_API_KEY?.trim();
   if (!apiKey) {
     return new Response(demoScreen(prompt), {
       headers: {
@@ -49,27 +52,34 @@ export async function POST(request: Request) {
     });
   }
 
-  const upstream = await fetch("https://api.thesys.dev/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
+  let upstream: Response;
+  try {
+    upstream = await fetch("https://api.thesys.dev/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
       model: MODEL,
       stream: true,
       messages: [
-        { role: "system", content: generated.systemPrompt },
-        { role: "user", content: `${SELLER_DATA}\n\nSeller asks: ${prompt}` },
-      ],
-    }),
-    signal: request.signal,
-  });
+          { role: "system", content: generated.systemPrompt },
+          { role: "user", content: `${SELLER_DATA}\n\nSeller asks: ${prompt}` },
+        ],
+      }),
+      signal: request.signal,
+    });
+  } catch {
+    return Response.json(
+      { error: "Could not reach OpenUI Gateway. Please retry." },
+      { status: 502 },
+    );
+  }
 
   if (!upstream.ok || !upstream.body) {
-    const detail = await upstream.text().catch(() => "");
     return Response.json(
-      { error: `OpenUI Gateway ${upstream.status}: ${detail.slice(0, 500)}` },
+      { error: `OpenUI Gateway request failed (${upstream.status}). Please retry.` },
       { status: 502 },
     );
   }
@@ -81,31 +91,39 @@ export async function POST(request: Request) {
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const reader = upstream.body!.getReader();
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-        for (const line of lines) {
-          const data = line.replace(/^data:\s*/, "").trim();
-          if (!data || data === "[DONE]") continue;
-          try {
-            const json = JSON.parse(data) as {
-              choices?: { delta?: { content?: string } }[];
-              error?: { message?: string };
-            };
-            const text = json.choices?.[0]?.delta?.content;
-            if (text) controller.enqueue(encoder.encode(text));
-            if (json.error?.message) {
-              controller.enqueue(encoder.encode(`\n// gateway error: ${json.error.message}`));
-            }
-          } catch {
-            // partial JSON line; next chunk completes it via buffer
-          }
+      const handleLine = (line: string) => {
+        const data = line.replace(/^data:\s*/, "").trim();
+        if (!data || data === "[DONE]") return;
+        let json: {
+          choices?: { delta?: { content?: string } }[];
+          error?: { message?: string };
+        };
+        try {
+          json = JSON.parse(data);
+        } catch {
+          return; // partial JSON line; next chunk completes it via buffer
         }
+        if (json.error?.message) {
+          throw new Error("OpenUI Gateway stream failed. Please retry.");
+        }
+        const text = json.choices?.[0]?.delta?.content;
+        if (text) controller.enqueue(encoder.encode(text));
+      };
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+          for (const line of lines) handleLine(line);
+        }
+        buffer += decoder.decode();
+        if (buffer.trim()) handleLine(buffer);
+        controller.close();
+      } catch (err) {
+        controller.error(err);
       }
-      controller.close();
     },
   });
 
